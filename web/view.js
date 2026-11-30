@@ -48,6 +48,70 @@ export async function loadImages() {
   return images;
 }
 
+export function tileIntroPose(
+  level,
+  row,
+  col,
+  isLava,
+  introTime,
+  introDuration,
+) {
+  if (!introDuration || introTime >= introDuration)
+    return { visible: true, dx: 0, dy: 0, scale: 1, alpha: 1 };
+  let order = 0,
+    startDx = 0,
+    startDy = -40;
+  if (level === 1 || level === 7) {
+    order = Math.hypot((col - 6) / 6, (row - 5.5) / 5.5) / Math.SQRT2;
+    startDx = (col - 6) * 7;
+    startDy = (row - 5.5) * 6 - 18;
+  } else if (level === 2 || level === 10) {
+    order = (row + Math.abs(col - 6) * 0.45) / (11 + 6 * 0.45);
+    startDx = 0;
+    startDy = -44;
+  } else if (level === 3 || level === 9) {
+    order =
+      ((6 - Math.abs(col - 6)) * 0.65 + row * 0.35) / (6 * 0.65 + 11 * 0.35);
+    startDx = col < 6 ? -52 : col > 6 ? 52 : 0;
+    startDy = col === 6 ? -36 : -12;
+  } else if (level === 4) {
+    const ring = Math.min(row, 11 - row, col, 12 - col);
+    const angle = (Math.atan2(row - 5.5, col - 6) + Math.PI) / (2 * Math.PI);
+    order = (ring + angle * 0.65) / 5.65;
+    startDx = (col - 6) * 7;
+    startDy = (row - 5.5) * 5;
+  } else if (level === 5) {
+    order = (row + col) / 23;
+    startDx = -30;
+    startDy = -30;
+  } else if (level === 6) {
+    order = (11 - row + Math.abs(col - 6) * 0.3) / (11 + 6 * 0.3);
+    startDx = 0;
+    startDy = 40;
+  } else {
+    order =
+      (col % 2) * 0.25 + (row / 11) * 0.55 + (Math.abs(col - 6) / 6) * 0.2;
+    startDx = 0;
+    startDy = col % 2 === 0 ? -44 : 36;
+  }
+  order = Math.max(0, Math.min(1, order));
+  if (isLava) order = Math.min(1, order * 0.85 + 0.15);
+  const tileDuration = 0.28;
+  const delay = order * Math.max(0, introDuration - tileDuration);
+  const raw = (introTime - delay) / tileDuration;
+  if (raw <= 0) return { visible: false, dx: 0, dy: 0, scale: 0, alpha: 0 };
+  const t = Math.min(1, raw);
+  const ease = 1 - Math.pow(1 - t, 3);
+  const back = 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+  return {
+    visible: true,
+    dx: Math.round(startDx * (1 - ease)),
+    dy: Math.round(startDy * (1 - ease)),
+    scale: 0.35 + 0.65 * back,
+    alpha: Math.min(1, t * 1.8),
+  };
+}
+
 export class View {
   constructor(canvas, images) {
     this.ctx = canvas.getContext("2d", { alpha: false });
@@ -119,23 +183,56 @@ export class View {
     ctx.beginPath();
     ctx.rect(0, 0, 520, 600);
     ctx.clip();
-    for (const brick of game.bricks)
-      if (!brick.destroyed)
+    for (const brick of game.bricks) {
+      if (brick.destroyed) continue;
+      const pose = tileIntroPose(
+        game.level,
+        brick.row ?? Math.round((brick.y - 60) / 20),
+        brick.col ?? Math.round(brick.x / 40),
+        false,
+        game.introTime,
+        game.introDuration,
+      );
+      if (!pose.visible) continue;
+      const image = this.images[brick.type === "R" ? "Rock" : "Brick"];
+      if (pose.scale === 1 && pose.alpha === 1 && !pose.dx && !pose.dy) {
+        ctx.drawImage(image, brick.x, brick.y);
+      } else {
+        const w = Math.max(1, Math.round(image.width * pose.scale));
+        const h = Math.max(1, Math.round(image.height * pose.scale));
+        ctx.globalAlpha = pose.alpha;
         ctx.drawImage(
-          this.images[brick.type === "R" ? "Rock" : "Brick"],
-          brick.x,
-          brick.y,
+          image,
+          Math.round(brick.x + image.width / 2 + pose.dx - w / 2),
+          Math.round(brick.y + image.height / 2 + pose.dy - h / 2),
+          w,
+          h,
         );
+        ctx.globalAlpha = 1;
+      }
+    }
     for (const pickup of game.pickups) {
       if (pickup.collected) continue;
+      const pose = tileIntroPose(
+        game.level,
+        pickup.row ?? Math.round((pickup.y - 60) / 20),
+        pickup.col ?? Math.round(pickup.x / 40),
+        true,
+        game.introTime,
+        game.introDuration,
+      );
+      if (!pose.visible) continue;
+      ctx.globalAlpha = pose.alpha;
       this.frame(
         "LavaPickupPulse",
-        pickup.x + 19,
-        pickup.y + 9,
+        pickup.x + 19 + pose.dx,
+        pickup.y + 9 + pose.dy,
         38,
         18,
         Math.floor(game.ball.age / 0.14) % 4,
+        pose.scale,
       );
+      ctx.globalAlpha = 1;
     }
     for (const dot of game.trail) {
       ctx.globalAlpha = 1 - dot.age / 0.16;
@@ -185,6 +282,15 @@ export class View {
         "#ffb34f",
       );
     if (game.state === "playing") return;
+    if (game.state === "ready" && game.introTime < game.introDuration) {
+      const stage = game.levels[game.level - 1];
+      const fade = Math.min(1, game.introTime / 0.18);
+      ctx.globalAlpha = fade;
+      this.text(`LEVEL ${game.level}`, 260, 390, true);
+      if (stage?.name) this.text(stage.name.toUpperCase(), 260, 440);
+      ctx.globalAlpha = 1;
+      return;
+    }
     ctx.drawImage(this.images.overlay, 0, 0);
     if (game.state === "ready") {
       this.text("READY?", 260, 220, true);

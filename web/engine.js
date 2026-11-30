@@ -108,6 +108,8 @@ export function sweepRectangle(start, movement, radius, bounds) {
   return hit;
 }
 
+export const LEVEL_INTRO_DURATION = 0.95;
+
 export class Game {
   constructor(levels, best = 0) {
     this.levels = levels;
@@ -118,6 +120,8 @@ export class Game {
     this.level = 1;
     this.score = 0;
     this.lives = 5;
+    this.introTime = LEVEL_INTRO_DURATION;
+    this.introDuration = LEVEL_INTRO_DURATION;
     this.loadLevel();
     this.state = "menu";
   }
@@ -160,6 +164,8 @@ export class Game {
           y: row * 20 + 60,
           w: 38,
           h: 18,
+          row,
+          col,
           type,
           destroyed: false,
         };
@@ -168,7 +174,15 @@ export class Game {
           this.pickups.push({ ...brick, collected: false });
       }),
     );
+    this.introTime = 0;
+    this.introDuration = LEVEL_INTRO_DURATION;
     this.serve();
+  }
+  isLevelIntroActive() {
+    return this.introTime < this.introDuration;
+  }
+  finishLevelIntro() {
+    this.introTime = this.introDuration;
   }
   start() {
     this.level = 1;
@@ -179,6 +193,7 @@ export class Game {
   }
   launch() {
     if (this.state === "ready") {
+      this.finishLevelIntro();
       this.state = "playing";
       this.sound("launch");
     }
@@ -390,6 +405,8 @@ export class Game {
     for (const dot of this.trail) dot.age += seconds;
     this.trail = this.trail.filter((dot) => dot.age < 0.16);
     if (this.state === "win" || this.state === "over") return;
+    if (this.introTime < this.introDuration)
+      this.introTime = Math.min(this.introDuration, this.introTime + seconds);
     const steps = Math.max(
       1,
       Math.ceil(

@@ -19,6 +19,8 @@ class GameDesign {
     void drawLives(RenderWindow &window, int lives);
     void drawLavaTime(RenderWindow &window, float seconds);
     void Win(RenderWindow &window);
+    void drawLevelIntroBanner(RenderWindow &window, int levelNumber, const string &levelName,
+                              float introTime);
     void drawStopOverlay(RenderWindow &window);
     void drawPausedScreen(RenderWindow &window);
     void drawMenuScreen(RenderWindow &window);

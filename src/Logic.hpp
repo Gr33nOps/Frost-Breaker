@@ -14,10 +14,12 @@ class GameLogic {
     Texture lavaPickupTexture;
 
   public:
+    static constexpr float LevelIntroDuration = 0.95f;
     RectangleShape boxShape;
     Bricks *BRICK[MAX_ROW][MAX_COL]{};
     GameState gameState = MENU;
     std::vector<LavaPickup> lavaPickups;
+    float levelIntroTime = LevelIntroDuration;
 
     SoundBuffer paddleCollisionBuffer;
     SoundBuffer brickCollisionBuffer;
@@ -64,6 +66,8 @@ class GameLogic {
                      const Event &event);
     void update(Paddle &paddle, Ball &ball, float seconds);
     void updateAudio(float seconds);
+    bool isLevelIntroActive() const;
+    void finishLevelIntro();
     void saveHighScore();
     void loadHighScore();
 

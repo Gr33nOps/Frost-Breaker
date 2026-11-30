@@ -962,6 +962,26 @@ int main() {
     checkCampaignLives(game, ball, paddle, design);
     checkMouseControls(game, ball, paddle, design);
     checkTimedLava(game, ball, paddle);
+    game.resetGame(ball, paddle);
+    game.gameState = STOP;
+    check(game.isLevelIntroActive() && game.levelIntroTime == 0.0f,
+          "starting a new level begins the block pattern intro transition");
+    game.update(paddle, ball, 0.25f);
+    check(game.isLevelIntroActive() && game.levelIntroTime > 0.2f,
+          "level intro advances while waiting in ready state");
+    game.update(paddle, ball, 1.0f);
+    check(!game.isLevelIntroActive() && near(game.levelIntroTime, GameLogic::LevelIntroDuration),
+          "level intro completes at its configured duration");
+    game.gameState = PLAYING;
+    ball.ballSprite.setPosition(260, HEIGHT + 20);
+    game.checkGameOver(ball, paddle);
+    check(game.gameState == STOP && !game.isLevelIntroActive(),
+          "losing a life does not replay the level-start block transition");
+    game.advanceLevel(ball, paddle);
+    check(game.gameState == STOP && game.isLevelIntroActive(),
+          "advancing to the next level starts a fresh block pattern transition");
+    game.finishLevelIntro();
+    check(!game.isLevelIntroActive(), "launching snaps any remaining level intro immediately");
     std::cout << failures << " failures\n";
     return failures ? 1 : 0;
 }

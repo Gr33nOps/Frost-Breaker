@@ -10,6 +10,7 @@ int main(int argc, char **argv) {
     Ball ball(260, 450);
     Paddle paddle(260, 550);
     game.initialize(ball, paddle);
+    game.finishLevelIntro();
     auto save = [&](const char *path) {
         Texture capture;
         if (!capture.create(WIDTH, HEIGHT))
@@ -64,6 +65,7 @@ int main(int argc, char **argv) {
         ball.setLava(false);
         currentLevel = level;
         game.initialize(ball, paddle);
+    game.finishLevelIntro();
         chapterNames << Levels::name(level) << '\n';
         ball.ballSprite.setPosition(260, 440);
         gameplay();
@@ -80,6 +82,7 @@ int main(int argc, char **argv) {
     currentLevel = 3;
     ball.setLava(false);
     game.initialize(ball, paddle);
+    game.finishLevelIntro();
     ball.setLava(true);
     game.lavaPickups.front().collected = true;
     ball.ballSprite.setPosition(220, 300);

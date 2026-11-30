@@ -5,6 +5,71 @@
 #include <cmath>
 #include <fstream>
 
+namespace {
+struct TileIntroPose {
+    bool visible = true;
+    float dx = 0;
+    float dy = 0;
+    float scale = 1;
+    float alpha = 1;
+};
+
+TileIntroPose tileIntroPose(int level, int row, int col, bool isLava, float introTime,
+                            float introDuration) {
+    if (introDuration <= 0 || introTime >= introDuration)
+        return {};
+    float order = 0, startDx = 0, startDy = -40;
+    if (level == 1 || level == 7) {
+        order = std::hypot((col - 6.0f) / 6.0f, (row - 5.5f) / 5.5f) / 1.41421356f;
+        startDx = (col - 6.0f) * 7.0f;
+        startDy = (row - 5.5f) * 6.0f - 18.0f;
+    } else if (level == 2 || level == 10) {
+        order = (row + std::abs(col - 6.0f) * 0.45f) / (11.0f + 6.0f * 0.45f);
+        startDx = 0;
+        startDy = -44.0f;
+    } else if (level == 3 || level == 9) {
+        order = ((6.0f - std::abs(col - 6.0f)) * 0.65f + row * 0.35f) /
+                (6.0f * 0.65f + 11.0f * 0.35f);
+        startDx = col < 6 ? -52.0f : (col > 6 ? 52.0f : 0.0f);
+        startDy = col == 6 ? -36.0f : -12.0f;
+    } else if (level == 4) {
+        const float ring = float(std::min({row, 11 - row, col, 12 - col}));
+        const float angle =
+            (std::atan2(row - 5.5f, col - 6.0f) + 3.14159265f) / (2.0f * 3.14159265f);
+        order = (ring + angle * 0.65f) / 5.65f;
+        startDx = (col - 6.0f) * 7.0f;
+        startDy = (row - 5.5f) * 5.0f;
+    } else if (level == 5) {
+        order = (row + col) / 23.0f;
+        startDx = -30.0f;
+        startDy = -30.0f;
+    } else if (level == 6) {
+        order = ((11.0f - row) + std::abs(col - 6.0f) * 0.3f) / (11.0f + 6.0f * 0.3f);
+        startDx = 0;
+        startDy = 40.0f;
+    } else {
+        order = (col % 2) * 0.25f + (row / 11.0f) * 0.55f + (std::abs(col - 6.0f) / 6.0f) * 0.2f;
+        startDx = 0;
+        startDy = (col % 2 == 0) ? -44.0f : 36.0f;
+    }
+    order = std::clamp(order, 0.0f, 1.0f);
+    if (isLava)
+        order = std::min(1.0f, order * 0.85f + 0.15f);
+    constexpr float tileDuration = 0.28f;
+    const float delay = order * std::max(0.0f, introDuration - tileDuration);
+    const float raw = (introTime - delay) / tileDuration;
+    if (raw <= 0.0f)
+        return {false, 0, 0, 0, 0};
+    const float t = std::min(1.0f, raw);
+    const float inv = 1.0f - t;
+    const float ease = 1.0f - inv * inv * inv;
+    const float u = t - 1.0f;
+    const float back = 1.0f + 2.2f * u * u * u + 1.2f * u * u;
+    return {true, std::round(startDx * (1.0f - ease)), std::round(startDy * (1.0f - ease)),
+            0.35f + 0.65f * back, std::min(1.0f, t * 1.8f)};
+}
+} // namespace
+
 GameLogic::GameLogic() {
     if (!lavaPickupTexture.loadFromFile("assets/animations/png/LavaPickupPulse.png") &&
         !lavaPickupTexture.loadFromFile("assets/images/LavaPickup.png")) {
@@ -217,9 +282,18 @@ void GameLogic::initialize(Ball &ball, Paddle &paddle) {
     Levels::generateLevel(currentLevel, BRICK, rows, cols, pickupPositions);
     for (const auto position : pickupPositions)
         lavaPickups.emplace_back(lavaPickupTexture, position);
+    levelIntroTime = 0.0f;
     paddle.reset(PLAYFIELD_WIDTH / 2.0f, HEIGHT - 50.0f);
     ball.reset(paddle.paddleSprite.getPosition().x,
                paddle.paddleSprite.getGlobalBounds().top - BALL_RADIUS - 0.01f);
+}
+
+bool GameLogic::isLevelIntroActive() const {
+    return levelIntroTime < LevelIntroDuration;
+}
+
+void GameLogic::finishLevelIntro() {
+    levelIntroTime = LevelIntroDuration;
 }
 
 void GameLogic::clearBricks() {
@@ -264,16 +338,50 @@ void GameLogic::resetGame(Ball &ball, Paddle &paddle) {
 }
 
 void GameLogic::displayBricks(RenderWindow &window) {
+    const bool animating = isLevelIntroActive();
     for (int i = 0; i < rows; i++) {
         for (int j = 0; j < cols; j++) {
             if (BRICK[i][j] != nullptr && !BRICK[i][j]->isDestroyed) {
-                window.draw(BRICK[i][j]->brickSprite);
+                if (!animating) {
+                    window.draw(BRICK[i][j]->brickSprite);
+                    continue;
+                }
+                const auto pose =
+                    tileIntroPose(currentLevel, i, j, false, levelIntroTime, LevelIntroDuration);
+                if (!pose.visible)
+                    continue;
+                Sprite animated = BRICK[i][j]->brickSprite;
+                const auto local = animated.getLocalBounds();
+                const auto bounds = animated.getGlobalBounds();
+                animated.setOrigin(local.width / 2.0f, local.height / 2.0f);
+                animated.setPosition(bounds.left + bounds.width / 2.0f + pose.dx,
+                                     bounds.top + bounds.height / 2.0f + pose.dy);
+                animated.setScale(pose.scale, pose.scale);
+                animated.setColor(Color(255, 255, 255, static_cast<Uint8>(pose.alpha * 255.0f)));
+                window.draw(animated);
             }
         }
     }
     for (const auto &pickup : lavaPickups)
-        if (!pickup.collected)
-            window.draw(pickup.sprite);
+        if (!pickup.collected) {
+            if (!animating) {
+                window.draw(pickup.sprite);
+                continue;
+            }
+            const auto pos = pickup.sprite.getPosition();
+            const int col = int(std::round((pos.x - LavaPickup::Width / 2.0f) / BRICK_WIDTH));
+            const int row =
+                int(std::round((pos.y - LavaPickup::Height / 2.0f - 60.0f) / BRICK_HEIGHT));
+            const auto pose =
+                tileIntroPose(currentLevel, row, col, true, levelIntroTime, LevelIntroDuration);
+            if (!pose.visible)
+                continue;
+            Sprite animated = pickup.sprite;
+            animated.setPosition(pos.x + pose.dx, pos.y + pose.dy);
+            animated.setScale(pose.scale, pose.scale);
+            animated.setColor(Color(255, 255, 255, static_cast<Uint8>(pose.alpha * 255.0f)));
+            window.draw(animated);
+        }
     effects.draw(window);
 }
 
@@ -319,6 +427,8 @@ void GameLogic::update(Paddle &paddle, Ball &ball, float seconds) {
     effects.update(seconds);
     if (gameState == WIN || gameState == OVER)
         return;
+    if (levelIntroTime < LevelIntroDuration)
+        levelIntroTime = std::min(LevelIntroDuration, levelIntroTime + seconds);
     for (auto &pickup : lavaPickups)
         pickup.update(seconds);
     const float speed = std::max(PADDLE_VELOCITY, std::hypot(ball.velocity.x, ball.velocity.y));
@@ -352,6 +462,7 @@ void GameLogic::inputHandle(Paddle &paddle, Ball &ball, GameDesign &design, Rend
             paddle.stop();
         } else if (event.key.code == Keyboard::Space) {
             if (gameState == STOP) {
+                finishLevelIntro();
                 launchSound.play();
                 gameState = PLAYING;
             } else if (gameState == WIN || gameState == OVER) {
@@ -414,6 +525,7 @@ void GameLogic::inputHandle(Paddle &paddle, Ball &ball, GameDesign &design, Rend
     const Vector2f point(float(event.mouseButton.x), float(event.mouseButton.y));
     if (gameState == STOP) {
         if (playfield.contains(point)) {
+            finishLevelIntro();
             launchSound.play();
             gameState = PLAYING;
         }

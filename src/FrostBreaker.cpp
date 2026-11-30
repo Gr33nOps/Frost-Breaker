@@ -82,7 +82,11 @@ int main() {
         }
 
         if (gameLogic.gameState == STOP) {
-            gameDesign.drawStopOverlay(window);
+            if (gameLogic.isLevelIntroActive())
+                gameDesign.drawLevelIntroBanner(window, currentLevel, Levels::name(currentLevel),
+                                                gameLogic.levelIntroTime);
+            else
+                gameDesign.drawStopOverlay(window);
         }
         if (gameLogic.gameState == PAUSE) {
             gameDesign.drawPausedScreen(window);

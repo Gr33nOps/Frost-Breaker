@@ -1,5 +1,6 @@
 #include "Design.hpp"
 #include "Constants.hpp"
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -157,6 +158,28 @@ void GameDesign::drawLavaTime(RenderWindow &window, float seconds) {
     setupText(timer, SecondarySize, Color(255, 179, 79));
     drawTextCentered(window, timer, "Lava " + std::to_string(int(std::ceil(seconds))) + "s", 660,
                      520);
+}
+
+void GameDesign::drawLevelIntroBanner(RenderWindow &window, int levelNumber,
+                                      const string &levelName, float introTime) {
+    const float fade = std::clamp(introTime / 0.18f, 0.0f, 1.0f);
+    const Uint8 alpha = static_cast<Uint8>(std::round(fade * 255.0f));
+    Text heading;
+    setupText(heading, HeadingSize, Color(HeadingColor.r, HeadingColor.g, HeadingColor.b, alpha));
+    heading.setOutlineColor(
+        Color(HeadingOutlineColor.r, HeadingOutlineColor.g, HeadingOutlineColor.b, alpha));
+    heading.setOutlineThickness(2);
+    drawTextCentered(window, heading, "LEVEL " + std::to_string(levelNumber), 260, 390);
+    if (!levelName.empty()) {
+        string upper = levelName;
+        for (char &ch : upper)
+            if (ch >= 'a' && ch <= 'z')
+                ch = char(ch - 'a' + 'A');
+        Text subtitle;
+        setupText(subtitle, SecondarySize,
+                  Color(SecondaryTextColor.r, SecondaryTextColor.g, SecondaryTextColor.b, alpha));
+        drawTextCentered(window, subtitle, upper, 260, 440);
+    }
 }
 
 void GameDesign::drawStopOverlay(RenderWindow &window) {

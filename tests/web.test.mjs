@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Game, sweepRectangle } from "../web/engine.js";
+import { Game, LEVEL_INTRO_DURATION, sweepRectangle } from "../web/engine.js";
+import { tileIntroPose } from "../web/view.js";
 
 const text = readFileSync(
   new URL("../src/Levels.cpp", import.meta.url),
@@ -450,4 +451,69 @@ test("a moving paddle still aims from impact position when lava expires mid-step
   g.moveBall(1 / 60, 4);
   near(g.ball.vx, 8 * Math.sin(((-2 / 40) * 65 * Math.PI) / 180));
   assert.equal(g.ball.lava, false);
+});
+
+test("level-start pattern transition plays on new levels, skips on life loss, and snaps on launch", () => {
+  const g = new Game(levels);
+  g.start();
+  assert.equal(g.isLevelIntroActive(), true);
+  assert.equal(g.introTime, 0);
+  g.update(0.1);
+  assert.ok(g.introTime > 0 && g.isLevelIntroActive());
+  for (let i = 0; i < 10; i++) g.update(0.1);
+  assert.equal(g.isLevelIntroActive(), false);
+  near(g.introTime, LEVEL_INTRO_DURATION);
+
+  // Losing a life does not replay the level-start block transition
+  g.launch();
+  g.ball.y = 620;
+  g.update(1 / 60);
+  assert.equal(g.state, "ready");
+  assert.equal(g.isLevelIntroActive(), false);
+
+  // Clearing a level starts the pattern transition for the next level
+  g.launch();
+  g.bricks = [{ x: 0, y: 60, w: 38, h: 18, row: 0, col: 0, type: "F", destroyed: true }];
+  g.update(1 / 60);
+  assert.equal(g.level, 2);
+  assert.equal(g.state, "ready");
+  assert.equal(g.isLevelIntroActive(), true);
+
+  // Launching early immediately snaps the intro to finished
+  g.launch();
+  assert.equal(g.state, "playing");
+  assert.equal(g.isLevelIntroActive(), false);
+});
+
+test("all ten levels have staggered pattern intro poses that settle cleanly", () => {
+  for (let level = 1; level <= 10; level++) {
+    let anyHiddenEarly = false;
+    let anyVisibleEarly = false;
+    for (let r = 0; r < 12; r++) {
+      for (let c = 0; c < 13; c++) {
+        const mid = tileIntroPose(level, r, c, false, 0.2, LEVEL_INTRO_DURATION);
+        if (mid.visible) anyVisibleEarly = true;
+        else anyHiddenEarly = true;
+        const done = tileIntroPose(
+          level,
+          r,
+          c,
+          false,
+          LEVEL_INTRO_DURATION,
+          LEVEL_INTRO_DURATION,
+        );
+        assert.deepEqual(done, {
+          visible: true,
+          dx: 0,
+          dy: 0,
+          scale: 1,
+          alpha: 1,
+        });
+      }
+    }
+    assert.ok(
+      anyVisibleEarly && anyHiddenEarly,
+      `level ${level} should stagger tile appearances`,
+    );
+  }
 });
