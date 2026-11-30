@@ -57,6 +57,8 @@ def web(folder):
         raise ValueError('Expected ten levels with one to three lava bricks each')
     (folder / 'levels.json').write_text(json.dumps(levels, indent=2) + '\n')
     copy(ROOT / 'docs/media/icon.png', folder / 'assets/icon.png')
+    copy(ROOT / 'docs/media/favicon-32.png', folder / 'assets/favicon-32.png')
+    copy(ROOT / 'docs/media/frost-breaker.ico', folder / 'favicon.ico')
     shutil.copytree(folder, DIST / 'web', dirs_exist_ok=True)
     return archive(folder, 'web')
 

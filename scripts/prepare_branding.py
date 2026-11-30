@@ -24,51 +24,158 @@ def piskel(name, layers):
     (SOURCE / f'{name}.piskel').write_text(json.dumps(project), encoding='utf-8')
 
 
+def build_icon_layers():
+    """Author a crisp 32x32 pixel-art icon that stays razor-sharp at 16x16, 32x32 and 256x256."""
+    badge = Image.new('RGBA', (32, 32))
+    px = badge.putpixel
+    outline = (0x1D, 0x36, 0x42, 255)
+    rim_light = (0x91, 0xB8, 0xC0, 255)
+    rim_dark = (0x31, 0x59, 0x69, 255)
+    bg_mid = (0x24, 0x42, 0x50, 255)
+    bg_light = (0x2E, 0x52, 0x62, 255)
+    bg_dark = (0x1E, 0x39, 0x46, 255)
+
+    for y in range(32):
+        for x in range(32):
+            # 2px chamfered pixel-art badge corners
+            if (x + y < 3) or ((31 - x) + y < 3) or (x + (31 - y) < 3) or ((31 - x) + (31 - y) < 3):
+                continue
+            on_outer = (
+                x in (0, 31) or y in (0, 31)
+                or (x + y == 3) or ((31 - x) + y == 3)
+                or (x + (31 - y) == 3) or ((31 - x) + (31 - y) == 3)
+            )
+            if on_outer:
+                px((x, y), outline)
+            elif x == 1 or y == 1 or (x + y == 4):
+                px((x, y), rim_light if (x < 30 and y < 30) else rim_dark)
+            elif x == 30 or y == 30 or ((31 - x) + (31 - y) == 4):
+                px((x, y), rim_dark)
+            else:
+                # Subtle diagonal slate facet inside the dark badge
+                if x + y < 22:
+                    px((x, y), bg_light)
+                elif x + y > 40:
+                    px((x, y), bg_dark)
+                else:
+                    px((x, y), bg_mid)
+
+    # Bold Frost Brick across the top (22x8, exact Frost Breaker brick bevel & glint palette)
+    frost = Image.new('RGBA', (32, 32))
+    fpx = frost.putpixel
+    brick_rows = [
+        "aaaaaaaaaaaaaaaaaaaaab",
+        "accccccccccccccccccccb",
+        "acddddadddddddcdddddd b".replace(" ", ""),
+        "acdddadcdddddcdddddcbb",
+        "acddadcdddddcdddddcbbb",
+        "acdcdcdddddcdddddcbbbb",
+        "bbbbbbbbbbbbbbbbbbbbbb",
+        "bbbbbbbbbbbbbbbbbbbbbb",
+    ]
+    brick_colors = {
+        "a": (0xDC, 0xFF, 0xFF, 255),
+        "c": (0x53, 0xEA, 0xFA, 255),
+        "d": (0x00, 0xCB, 0xE9, 255),
+        "b": (0x00, 0x7F, 0x9C, 255),
+    }
+    for row_i, row in enumerate(brick_rows):
+        for col_i, key in enumerate(row):
+            fpx((5 + col_i, 4 + row_i), brick_colors[key])
+    # 1px dark shadow under the frost brick for crisp separation
+    for x in range(5, 27):
+        fpx((x, 12), outline)
+
+    # Glowing Lava Ball + Stone Paddle below (high-contrast fire-and-ice silhouette)
+    player = Image.new('RGBA', (32, 32))
+    ppx = player.putpixel
+    ball_rows = [
+        "..oooo..",
+        ".oeeffo.",
+        "oeyyffeo",
+        "oeyfffeo",
+        "oeffffeo",
+        "oeeeeeoo",
+        ".oeeooo.",
+        "..oooo..",
+    ]
+    ball_colors = {
+        "o": (0x30, 0x23, 0x2E, 255),
+        "e": (0xEF, 0x5E, 0x33, 255),
+        "f": (0xFF, 0xB7, 0x55, 255),
+        "y": (0xFF, 0xF4, 0xB8, 255),
+    }
+    for row_i, row in enumerate(ball_rows):
+        for col_i, key in enumerate(row):
+            if key != ".":
+                ppx((12 + col_i, 14 + row_i), ball_colors[key])
+
+    # Crisp 2x2 frost spark chip flying off the brick impact
+    ppx((10, 14), (0xDC, 0xFF, 0xFF, 255))
+    ppx((9, 15), (0x53, 0xEA, 0xFA, 255))
+    ppx((21, 14), (0xDC, 0xFF, 0xFF, 255))
+
+    # Stone Paddle along the bottom (18x5, exact paddle palette)
+    paddle_rows = [
+        ".oooooooooooooooo.",
+        "orrrhhhhhhhhhhhhoo",
+        "ohbbbbbbbbbbbbbboo",
+        "odddddddddddddddoo",
+        ".oooooooooooooooo.",
+    ]
+    paddle_colors = {
+        "o": (0x1D, 0x36, 0x42, 255),
+        "r": (0xBD, 0xDF, 0xE5, 255),
+        "h": (0x91, 0xB8, 0xC0, 255),
+        "b": (0x66, 0x8B, 0x98, 255),
+        "d": (0x48, 0x6E, 0x80, 255),
+    }
+    for row_i, row in enumerate(paddle_rows):
+        for col_i, key in enumerate(row):
+            if key != ".":
+                ppx((7 + col_i, 23 + row_i), paddle_colors[key])
+
+    return [('Dark slate badge', badge), ('Frost brick', frost), ('Lava ball and stone paddle', player)]
+
+
 def main():
     MEDIA.mkdir(parents=True, exist_ok=True)
     SOURCE.mkdir(parents=True, exist_ok=True)
     images = ROOT / 'assets/manual-redraw/png'
-    stone = Image.new('RGBA', (64, 64))
-    ink = ImageDraw.Draw(stone)
-    ink.polygon([(4,0),(59,0),(63,4),(63,59),(59,63),(4,63),(0,59),(0,4)], fill='#284955')
-    ink.polygon([(5,2),(58,2),(61,5),(61,58),(58,61),(5,61),(2,58),(2,5)], fill='#416777')
-    ink.polygon([(2,5),(5,2),(58,2),(61,5),(56,4),(7,4),(4,7),(4,54),(2,58)], fill='#7fa4af')
-    ink.polygon([(4,58),(9,50),(20,48),(17,60),(5,61)], fill='#365b6c')
-    ink.polygon([(51,5),(60,8),(60,28),(55,23)], fill='#52788a')
-    for x,y in [(9,26),(53,36),(8,41),(48,46),(23,7),(53,55)]:
-        ink.rectangle((x,y,x+1,y),fill='#668b98')
-    frost = Image.new('RGBA', (64, 64))
-    brick = Image.open(images / 'Brick.png').convert('RGBA')
-    for position in [(12,10),(33,10),(22,21)]:
-        frost.alpha_composite(brick, position)
-    player = Image.new('RGBA', (64, 64))
-    player.alpha_composite(Image.open(images / 'Ball.png').convert('RGBA'),(27,34))
-    player.alpha_composite(Image.open(images / 'Paddle.png').convert('RGBA'),(12,48))
-    layers = [('Chipped slate badge',stone),('Frost bricks',frost),('Stone ball and paddle',player)]
-    icon = Image.new('RGBA', (64, 64))
-    for _,layer in layers:icon.alpha_composite(layer)
+    layers = build_icon_layers()
+    icon = Image.new('RGBA', (32, 32))
+    for _, layer in layers:
+        icon.alpha_composite(layer)
     icon.save(SOURCE / 'icon-native.png')
-    icon.resize((256,256),Image.Resampling.NEAREST).save(MEDIA / 'icon.png')
-    icon.resize((256,256),Image.Resampling.NEAREST).save(MEDIA / 'frost-breaker.ico',
-        sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])
-    piskel('icon',layers)
+    icon.save(MEDIA / 'favicon-32.png')
+    icon_64 = icon.resize((64, 64), Image.Resampling.NEAREST)
+    icon_256 = icon.resize((256, 256), Image.Resampling.NEAREST)
+    icon_256.save(MEDIA / 'icon.png')
+    # Build crisp multi-size ICO using nearest-neighbor resizing at each size
+    ico_sizes = [(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+    icon_256.save(MEDIA / 'frost-breaker.ico', sizes=ico_sizes)
+    piskel('icon', layers)
     logo = Image.open(images / 'logo.png').convert('RGBA')
-    logo.resize((580,104),Image.Resampling.NEAREST).save(MEDIA / 'logo.png')
-    for suffix in ['piskel','aseprite']:
+    logo.resize((580, 104), Image.Resampling.NEAREST).save(MEDIA / 'logo.png')
+    for suffix in ['piskel', 'aseprite']:
         source = ROOT / f'assets/manual-redraw/{suffix}/logo.{suffix}'
         (SOURCE / f'logo.{suffix}').write_bytes(source.read_bytes())
-    background = Image.open(images / 'menu background.png').convert('RGBA').crop((0,0,315,250))
-    wordmark = Image.new('RGBA', (315,250));wordmark.alpha_composite(logo,(12,34))
-    emblem = Image.new('RGBA', (315,250));emblem.alpha_composite(icon,(125,118))
-    cover = background.copy();cover.alpha_composite(wordmark);cover.alpha_composite(emblem)
-    cover.resize((630,500),Image.Resampling.NEAREST).save(MEDIA / 'itch-cover.png')
-    piskel('itch-cover',[('Frost valley',background),('Frosted wordmark',wordmark),('Slate game emblem',emblem)])
+    background = Image.open(images / 'menu background.png').convert('RGBA').crop((0, 0, 315, 250))
+    wordmark = Image.new('RGBA', (315, 250))
+    wordmark.alpha_composite(logo, (12, 34))
+    emblem = Image.new('RGBA', (315, 250))
+    emblem.alpha_composite(icon_64, (125, 118))
+    cover = background.copy()
+    cover.alpha_composite(wordmark)
+    cover.alpha_composite(emblem)
+    cover.resize((630, 500), Image.Resampling.NEAREST).save(MEDIA / 'itch-cover.png')
+    piskel('itch-cover', [('Frost valley', background), ('Frosted wordmark', wordmark), ('Slate game emblem', emblem)])
     aseprite = Path('D:/aseprite/build/bin/aseprite.exe')
     if aseprite.exists():
         work = ROOT / 'build/branding'
         work.mkdir(parents=True, exist_ok=True)
-        lua = ['local s = Sprite(64,64,ColorMode.RGB)']
-        for index,(name,image) in enumerate(layers):
+        lua = ['local s = Sprite(32,32,ColorMode.RGB)']
+        for index, (name, image) in enumerate(layers):
             path = work / f'layer-{index}.png'
             image.save(path)
             lua += [f'local layer = {"s.layers[1]" if index == 0 else "s:newLayer()"}; layer.name = {json.dumps(name)}',
@@ -76,8 +183,8 @@ def main():
         lua += [f's:saveAs({json.dumps((SOURCE / "icon.aseprite").as_posix())})']
         script = work / 'icon.lua'
         script.write_text('\n'.join(lua))
-        subprocess.run([str(aseprite),'-b','--script',str(script)],check=True,capture_output=True)
-    print('Saved pixel-art wordmark, three-layer Piskel icon, editable Aseprite icon, and itch cover')
+        subprocess.run([str(aseprite), '-b', '--script', str(script)], check=True, capture_output=True)
+    print('Saved crisp 32x32 pixel-art icon, favicon-32.png, multi-size .ico, Aseprite/Piskel sources, and itch cover')
 
 
 if __name__ == '__main__':
