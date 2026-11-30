@@ -6,67 +6,83 @@
 #include <fstream>
 
 namespace {
-struct TileIntroPose {
-    bool visible = true;
-    float dx = 0;
-    float dy = 0;
-    float scale = 1;
-    float alpha = 1;
-};
-
-TileIntroPose tileIntroPose(int level, int row, int col, bool isLava, float introTime,
-                            float introDuration) {
+int tileIntroStage(int level, int row, int col, bool isLava, float introTime, float introDuration) {
     if (introDuration <= 0 || introTime >= introDuration)
-        return {};
-    float order = 0, startDx = 0, startDy = -40;
+        return 4;
+    float order = 0;
     if (level == 1 || level == 7) {
         order = std::hypot((col - 6.0f) / 6.0f, (row - 5.5f) / 5.5f) / 1.41421356f;
-        startDx = (col - 6.0f) * 7.0f;
-        startDy = (row - 5.5f) * 6.0f - 18.0f;
     } else if (level == 2 || level == 10) {
         order = (row + std::abs(col - 6.0f) * 0.45f) / (11.0f + 6.0f * 0.45f);
-        startDx = 0;
-        startDy = -44.0f;
     } else if (level == 3 || level == 9) {
         order = ((6.0f - std::abs(col - 6.0f)) * 0.65f + row * 0.35f) /
                 (6.0f * 0.65f + 11.0f * 0.35f);
-        startDx = col < 6 ? -52.0f : (col > 6 ? 52.0f : 0.0f);
-        startDy = col == 6 ? -36.0f : -12.0f;
     } else if (level == 4) {
         const float ring = float(std::min({row, 11 - row, col, 12 - col}));
         const float angle =
             (std::atan2(row - 5.5f, col - 6.0f) + 3.14159265f) / (2.0f * 3.14159265f);
         order = (ring + angle * 0.65f) / 5.65f;
-        startDx = (col - 6.0f) * 7.0f;
-        startDy = (row - 5.5f) * 5.0f;
     } else if (level == 5) {
         order = (row + col) / 23.0f;
-        startDx = -30.0f;
-        startDy = -30.0f;
     } else if (level == 6) {
         order = ((11.0f - row) + std::abs(col - 6.0f) * 0.3f) / (11.0f + 6.0f * 0.3f);
-        startDx = 0;
-        startDy = 40.0f;
     } else {
         order = (col % 2) * 0.25f + (row / 11.0f) * 0.55f + (std::abs(col - 6.0f) / 6.0f) * 0.2f;
-        startDx = 0;
-        startDy = (col % 2 == 0) ? -44.0f : 36.0f;
     }
     order = std::clamp(order, 0.0f, 1.0f);
     if (isLava)
         order = std::min(1.0f, order * 0.85f + 0.15f);
-    constexpr float tileDuration = 0.28f;
+    constexpr float tileDuration = 0.24f;
     const float delay = order * std::max(0.0f, introDuration - tileDuration);
     const float raw = (introTime - delay) / tileDuration;
     if (raw <= 0.0f)
-        return {false, 0, 0, 0, 0};
-    const float t = std::min(1.0f, raw);
-    const float inv = 1.0f - t;
-    const float ease = 1.0f - inv * inv * inv;
-    const float u = t - 1.0f;
-    const float back = 1.0f + 2.2f * u * u * u + 1.2f * u * u;
-    return {true, std::round(startDx * (1.0f - ease)), std::round(startDy * (1.0f - ease)),
-            0.35f + 0.65f * back, std::min(1.0f, t * 1.8f)};
+        return 0;
+    if (raw < 0.26f)
+        return 1;
+    if (raw < 0.56f)
+        return 2;
+    if (raw < 0.84f)
+        return 3;
+    return 4;
+}
+
+void fillPixelRect(RenderWindow &window, float x, float y, float w, float h, Color color) {
+    RectangleShape rect({w, h});
+    rect.setPosition(x, y);
+    rect.setFillColor(color);
+    window.draw(rect);
+}
+
+void drawPixelRevealTile(RenderWindow &window, const Sprite &sprite, float x, float y, int stage,
+                         Color primary, Color accent) {
+    if (stage == 1) {
+        const float cx = x + 18.0f, cy = y + 8.0f;
+        fillPixelRect(window, cx - 4, cy, 10, 2, accent);
+        fillPixelRect(window, cx, cy - 4, 2, 10, accent);
+        fillPixelRect(window, cx - 2, cy - 2, 6, 6, primary);
+        return;
+    }
+    if (stage == 2) {
+        Sprite core = sprite;
+        const auto rect = sprite.getTextureRect();
+        core.setTextureRect(IntRect(rect.left + 8, rect.top + 4, 22, 10));
+        core.setOrigin(0, 0);
+        core.setScale(1, 1);
+        core.setPosition(x + 8.0f, y + 4.0f);
+        window.draw(core);
+        fillPixelRect(window, x + 6, y + 4, 2, 10, primary);
+        fillPixelRect(window, x + 30, y + 4, 2, 10, primary);
+        fillPixelRect(window, x + 8, y + 2, 22, 2, accent);
+        fillPixelRect(window, x + 8, y + 14, 22, 2, accent);
+        return;
+    }
+    window.draw(sprite);
+    if (stage == 3) {
+        fillPixelRect(window, x, y, 38, 2, primary);
+        fillPixelRect(window, x, y + 2, 2, 4, primary);
+        fillPixelRect(window, x + 36, y + 2, 2, 4, primary);
+        fillPixelRect(window, x, y + 16, 38, 2, accent);
+    }
 }
 } // namespace
 
@@ -346,19 +362,19 @@ void GameLogic::displayBricks(RenderWindow &window) {
                     window.draw(BRICK[i][j]->brickSprite);
                     continue;
                 }
-                const auto pose =
-                    tileIntroPose(currentLevel, i, j, false, levelIntroTime, LevelIntroDuration);
-                if (!pose.visible)
+                const int stage =
+                    tileIntroStage(currentLevel, i, j, false, levelIntroTime, LevelIntroDuration);
+                if (stage == 0)
                     continue;
-                Sprite animated = BRICK[i][j]->brickSprite;
-                const auto local = animated.getLocalBounds();
-                const auto bounds = animated.getGlobalBounds();
-                animated.setOrigin(local.width / 2.0f, local.height / 2.0f);
-                animated.setPosition(bounds.left + bounds.width / 2.0f + pose.dx,
-                                     bounds.top + bounds.height / 2.0f + pose.dy);
-                animated.setScale(pose.scale, pose.scale);
-                animated.setColor(Color(255, 255, 255, static_cast<Uint8>(pose.alpha * 255.0f)));
-                window.draw(animated);
+                if (stage == 4) {
+                    window.draw(BRICK[i][j]->brickSprite);
+                    continue;
+                }
+                const auto bounds = BRICK[i][j]->brickSprite.getGlobalBounds();
+                const bool isRock = BRICK[i][j]->type == BrickType::Rock;
+                drawPixelRevealTile(window, BRICK[i][j]->brickSprite, bounds.left, bounds.top,
+                                    stage, isRock ? Color(216, 228, 232) : Color(237, 247, 247),
+                                    isRock ? Color(125, 149, 158) : Color(142, 227, 239));
             }
         }
     }
@@ -369,18 +385,20 @@ void GameLogic::displayBricks(RenderWindow &window) {
                 continue;
             }
             const auto pos = pickup.sprite.getPosition();
-            const int col = int(std::round((pos.x - LavaPickup::Width / 2.0f) / BRICK_WIDTH));
-            const int row =
-                int(std::round((pos.y - LavaPickup::Height / 2.0f - 60.0f) / BRICK_HEIGHT));
-            const auto pose =
-                tileIntroPose(currentLevel, row, col, true, levelIntroTime, LevelIntroDuration);
-            if (!pose.visible)
+            const float left = pos.x - LavaPickup::Width / 2.0f;
+            const float top = pos.y - LavaPickup::Height / 2.0f;
+            const int col = int(std::round(left / BRICK_WIDTH));
+            const int row = int(std::round((top - 60.0f) / BRICK_HEIGHT));
+            const int stage =
+                tileIntroStage(currentLevel, row, col, true, levelIntroTime, LevelIntroDuration);
+            if (stage == 0)
                 continue;
-            Sprite animated = pickup.sprite;
-            animated.setPosition(pos.x + pose.dx, pos.y + pose.dy);
-            animated.setScale(pose.scale, pose.scale);
-            animated.setColor(Color(255, 255, 255, static_cast<Uint8>(pose.alpha * 255.0f)));
-            window.draw(animated);
+            if (stage == 4) {
+                window.draw(pickup.sprite);
+                continue;
+            }
+            drawPixelRevealTile(window, pickup.sprite, left, top, stage, Color(255, 208, 107),
+                                Color(239, 93, 52));
         }
     effects.draw(window);
 }

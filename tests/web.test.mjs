@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Game, LEVEL_INTRO_DURATION, sweepRectangle } from "../web/engine.js";
-import { tileIntroPose } from "../web/view.js";
+import { tileIntroStage } from "../web/view.js";
 
 const text = readFileSync(
   new URL("../src/Levels.cpp", import.meta.url),
@@ -485,16 +485,17 @@ test("level-start pattern transition plays on new levels, skips on life loss, an
   assert.equal(g.isLevelIntroActive(), false);
 });
 
-test("all ten levels have staggered pattern intro poses that settle cleanly", () => {
+test("all ten levels have staggered pixel-art intro stages that settle cleanly", () => {
   for (let level = 1; level <= 10; level++) {
     let anyHiddenEarly = false;
-    let anyVisibleEarly = false;
+    let anyActiveEarly = false;
     for (let r = 0; r < 12; r++) {
       for (let c = 0; c < 13; c++) {
-        const mid = tileIntroPose(level, r, c, false, 0.2, LEVEL_INTRO_DURATION);
-        if (mid.visible) anyVisibleEarly = true;
+        const mid = tileIntroStage(level, r, c, false, 0.2, LEVEL_INTRO_DURATION);
+        assert.ok(mid >= 0 && mid <= 4);
+        if (mid > 0) anyActiveEarly = true;
         else anyHiddenEarly = true;
-        const done = tileIntroPose(
+        const done = tileIntroStage(
           level,
           r,
           c,
@@ -502,18 +503,12 @@ test("all ten levels have staggered pattern intro poses that settle cleanly", ()
           LEVEL_INTRO_DURATION,
           LEVEL_INTRO_DURATION,
         );
-        assert.deepEqual(done, {
-          visible: true,
-          dx: 0,
-          dy: 0,
-          scale: 1,
-          alpha: 1,
-        });
+        assert.equal(done, 4);
       }
     }
     assert.ok(
-      anyVisibleEarly && anyHiddenEarly,
-      `level ${level} should stagger tile appearances`,
+      anyActiveEarly && anyHiddenEarly,
+      `level ${level} should stagger pixel-art tile stages`,
     );
   }
 });

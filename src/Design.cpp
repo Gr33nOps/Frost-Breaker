@@ -162,23 +162,33 @@ void GameDesign::drawLavaTime(RenderWindow &window, float seconds) {
 
 void GameDesign::drawLevelIntroBanner(RenderWindow &window, int levelNumber,
                                       const string &levelName, float introTime) {
-    const float fade = std::clamp(introTime / 0.18f, 0.0f, 1.0f);
-    const Uint8 alpha = static_cast<Uint8>(std::round(fade * 255.0f));
+    const float progress = std::clamp(introTime / 0.95f, 0.0f, 1.0f);
+    const float barHalf = std::round((progress * 110.0f) / 2.0f) * 2.0f;
     Text heading;
-    setupText(heading, HeadingSize, Color(HeadingColor.r, HeadingColor.g, HeadingColor.b, alpha));
-    heading.setOutlineColor(
-        Color(HeadingOutlineColor.r, HeadingOutlineColor.g, HeadingOutlineColor.b, alpha));
+    setupText(heading, HeadingSize, HeadingColor);
+    heading.setOutlineColor(HeadingOutlineColor);
     heading.setOutlineThickness(2);
-    drawTextCentered(window, heading, "LEVEL " + std::to_string(levelNumber), 260, 390);
+    drawTextCentered(window, heading, "LEVEL " + std::to_string(levelNumber), 260, 386);
+    if (barHalf > 0.0f) {
+        RectangleShape bar({barHalf * 2.0f, 2.0f});
+        bar.setPosition(260.0f - barHalf, 414.0f);
+        bar.setFillColor(Color(142, 227, 239));
+        window.draw(bar);
+        RectangleShape cap({4.0f, 2.0f});
+        cap.setFillColor(HeadingColor);
+        cap.setPosition(260.0f - barHalf, 414.0f);
+        window.draw(cap);
+        cap.setPosition(260.0f + barHalf - 4.0f, 414.0f);
+        window.draw(cap);
+    }
     if (!levelName.empty()) {
         string upper = levelName;
         for (char &ch : upper)
             if (ch >= 'a' && ch <= 'z')
                 ch = char(ch - 'a' + 'A');
         Text subtitle;
-        setupText(subtitle, SecondarySize,
-                  Color(SecondaryTextColor.r, SecondaryTextColor.g, SecondaryTextColor.b, alpha));
-        drawTextCentered(window, subtitle, upper, 260, 440);
+        setupText(subtitle, SecondarySize, SecondaryTextColor);
+        drawTextCentered(window, subtitle, upper, 260, 442);
     }
 }
 
